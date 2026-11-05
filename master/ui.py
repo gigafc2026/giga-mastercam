@@ -13,7 +13,8 @@ import tkinter as tk
 
 from PIL import Image, ImageOps, ImageTk
 
-from .config import APP_NAME, VERSION
+from .config import APP_NAME, VERSION, ZOOM_STEP
+from .frames import zoom_crop
 
 BG = "#0b0f14"
 PANEL = "#141b23"
@@ -30,11 +31,12 @@ TILE_H = 169
 REFRESH_MS = 110
 
 
-def _decode_preview(jpeg: bytes, size: tuple[int, int]):
+def _decode_preview(jpeg: bytes, size: tuple[int, int], zoom: float = 1.0):
     try:
         with Image.open(io.BytesIO(jpeg)) as image:
-            image.draft("RGB", size)
-            image = image.convert("RGB")
+            factor = max(1.0, float(zoom))
+            image.draft("RGB", (int(size[0] * factor), int(size[1] * factor)))
+            image = zoom_crop(image.convert("RGB"), zoom)
             return ImageOps.pad(image, size, color=(0, 0, 0), method=Image.BILINEAR)
     except Exception:
         return None
@@ -46,6 +48,7 @@ class CameraTile:
     def __init__(self, parent: tk.Widget, index: int, on_select) -> None:
         self.index = index
         self.version = -1
+        self.zoom = 1.0
         self.photo = None
 
         self.frame = tk.Frame(
@@ -89,7 +92,8 @@ class CameraTile:
             on_select(self.index)
         return handler
 
-    def update(self, hub, camera: dict | None, selected: bool, is_source: bool) -> None:
+    def update(self, hub, camera: dict | None, selected: bool, is_source: bool,
+               zoom: float = 1.0) -> None:
         border = LINE
         if selected:
             border = VCAM_COLOR if is_source else ACCENT
@@ -109,15 +113,16 @@ class CameraTile:
             return
 
         version = int(camera.get("version", 0))
-        if camera.get("hasVideo") and version != self.version:
+        if camera.get("hasVideo") and (version != self.version or zoom != self.zoom):
             jpeg, _ = hub.latest_frame(self.index)
             if jpeg:
-                image = _decode_preview(jpeg, (TILE_W, TILE_H))
+                image = _decode_preview(jpeg, (TILE_W, TILE_H), zoom)
                 if image is not None:
                     self.photo = ImageTk.PhotoImage(image)
                     self.canvas.itemconfigure(self.image_id, image=self.photo)
                     self.canvas.itemconfigure(self.placeholder, text="")
                     self.version = version
+                    self.zoom = zoom
 
         name = camera.get("name") or f"HP {self.index + 1}"
         marker = "  ● VC" if is_source else ""
@@ -153,6 +158,11 @@ class MasterWindow:
         self._build()
         for slot in range(min(self.hub.max_cameras, 9)):
             self.root.bind(str(slot + 1), lambda _e, s=slot: self.select_slot(s))
+        for key in ("<plus>", "<equal>", "<KP_Add>"):
+            self.root.bind(key, lambda _e: self.zoom_in())
+        for key in ("<minus>", "<KP_Subtract>"):
+            self.root.bind(key, lambda _e: self.zoom_out())
+        self.root.bind("0", lambda _e: self.reset_zoom())
         self._tick()
 
     # ------------------------------------------------------------------ build
@@ -187,6 +197,12 @@ class MasterWindow:
         self._button(right, "Salin URL", self._copy_url)
         self._button(right, "PIN baru", self._new_pin)
         self._button(right, "Cermin", self._toggle_mirror)
+        self._button(right, "Zoom −", self.zoom_out)
+        self.zoom_label = tk.Label(
+            right, text="1×", bg=BG, fg=TEXT, font=("Segoe UI", 9, "bold"), width=5
+        )
+        self.zoom_label.pack(side="left")
+        self._button(right, "Zoom +", self.zoom_in)
 
         grid = tk.Frame(self.root, bg=BG)
         grid.pack(fill="both", expand=True, padx=10, pady=4)
@@ -216,7 +232,7 @@ class MasterWindow:
         self.hint_label = tk.Label(
             footer,
             text="Klik tile untuk memilih kamera yang dikirim ke virtual camera · "
-                 "1-8 pilih cepat",
+                 "1-8 pilih cepat · +/− zoom, 0 normal",
             bg=BG,
             fg="#5b6a7a",
             font=("Segoe UI", 8),
@@ -264,6 +280,15 @@ class MasterWindow:
         self.hub.set_mirror(not self.hub.mirror)
         self.hub.log("Cermin " + ("aktif" if self.hub.mirror else "mati"))
 
+    def zoom_in(self) -> None:
+        self.hub.log(f"Zoom {self.hub.zoom_by(ZOOM_STEP):g}× — perbesar")
+
+    def zoom_out(self) -> None:
+        self.hub.log(f"Zoom {self.hub.zoom_by(-ZOOM_STEP):g}× — perkecil")
+
+    def reset_zoom(self) -> None:
+        self.hub.log(f"Zoom {self.hub.set_zoom(1.0):g}× — normal")
+
     # ------------------------------------------------------------------ loop
     def _tick(self) -> None:
         if self._closing:
@@ -272,6 +297,8 @@ class MasterWindow:
             snapshot = self.hub.snapshot()
             urls = self.server.urls()
             self.pin_label.configure(text=snapshot["pin"])
+            zoom = snapshot.get("zoom", 1.0)
+            self.zoom_label.configure(text=f"{zoom:g}×")
             self.url_label.configure(
                 text=(
                     f"{urls['app']}   ·   {snapshot['connectedCount']}/{snapshot['maxCameras']} "
@@ -291,6 +318,7 @@ class MasterWindow:
                     camera,
                     selected=(index == active),
                     is_source=source_ok and index == status.get("sourceSlot"),
+                    zoom=zoom,
                 )
 
             if status.get("available"):

@@ -20,6 +20,7 @@ from .config import (
     STALL_AFTER,
     TOKEN_TTL,
 )
+from .frames import clamp_zoom
 
 
 @dataclass
@@ -102,6 +103,7 @@ class Hub:
         self._active_slot: int | None = None
         self._messages: deque[tuple[float, str]] = deque(maxlen=60)
         self._mirror = False
+        self._zoom = 1.0
         self.log(f"{self.max_cameras} slot kamera siap")
 
     # ------------------------------------------------------------------ util
@@ -305,6 +307,23 @@ class Hub:
         with self._lock:
             return self._mirror
 
+    def set_zoom(self, value: float) -> float:
+        """Atur zoom digital (1x-5x); nilai di luar rentang dijepit."""
+        with self._lock:
+            self._zoom = clamp_zoom(value)
+            return self._zoom
+
+    def zoom_by(self, step: float) -> float:
+        """Geser zoom sebesar ``step`` (mis. +0.25) lalu kembalikan nilainya."""
+        with self._lock:
+            self._zoom = clamp_zoom(round(self._zoom + float(step), 4))
+            return self._zoom
+
+    @property
+    def zoom(self) -> float:
+        with self._lock:
+            return self._zoom
+
     def active_frame(self) -> tuple[bytes | None, int | None]:
         """Frame yang harus dikirim ke virtual camera (slot aktif, fallback apa saja)."""
         with self._lock:
@@ -330,6 +349,7 @@ class Hub:
             "pinRequired": self.pin_required,
             "activeSlot": self._active_slot,
             "mirror": self._mirror,
+            "zoom": self._zoom,
             "cameras": cameras,
             "slots": [
                 by_slot.get(slot)

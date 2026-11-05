@@ -390,23 +390,28 @@ class VirtualCamera:
         last_version = -1
         nv12: bytes | None = None
         last_slot: int | None = None
+        last_zoom = -1.0
         window_start = time.perf_counter()
         window_frames = 0
         next_at = time.perf_counter()
 
         while not self._stop.is_set():
             jpeg, slot = self.hub.active_frame()
+            zoom = self.hub.zoom
             version = -1
             if slot is not None:
                 _, version = self.hub.latest_frame(slot)
 
-            if slot is not None and (version != last_version or slot != last_slot):
+            if slot is not None and (
+                version != last_version or slot != last_slot or zoom != last_zoom
+            ):
                 try:
                     nv12 = nv12_from_jpeg(
-                        jpeg, self.width, self.height, mirror=self.hub.mirror
+                        jpeg, self.width, self.height, mirror=self.hub.mirror, zoom=zoom
                     )
                     last_version = version
                     last_slot = slot
+                    last_zoom = zoom
                     with self._lock:
                         self.source_slot = slot
                 except Exception as exc:  # pragma: no cover - frame rusak

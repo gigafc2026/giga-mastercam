@@ -95,6 +95,18 @@ def test_active_frame_falls_back_to_any_camera():
     assert slot == camera.slot
 
 
+def test_zoom_is_clamped_and_reported():
+    hub = Hub(pin="888888")
+    assert hub.zoom == 1.0
+    assert hub.snapshot()["zoom"] == 1.0
+    assert hub.zoom_by(0.25) == 1.25
+    assert hub.zoom_by(10) == 5.0
+    assert hub.zoom_by(-10) == 1.0
+    assert hub.set_zoom(2.5) == 2.5
+    assert hub.set_zoom(99) == 5.0
+    assert hub.set_zoom(0.2) == 1.0
+
+
 def test_hub_is_thread_safe():
     hub = Hub(pin="666666")
     token = hub.pair("666666", "dev", "HP", "10.0.0.10")

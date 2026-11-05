@@ -99,6 +99,41 @@ def test_window_builds_and_refreshes(tk_root_available):
         window.root.destroy()
 
 
+def test_zoom_controls_change_factor_and_preview(tk_root_available):
+    hub = Hub(pin="135790")
+    token = hub.pair("135790", "dev", "HP Tes", "192.168.1.21")
+    camera = hub.attach(token, "dev", "HP Tes", "192.168.1.21")
+    assert camera is not None
+    hub.push_frame(camera.slot, jpeg(), 160, 90)
+
+    window = MasterWindow(hub, StubServer(hub), StubVcam())
+    try:
+        window.root.update()
+        window._tick()
+        assert window.zoom_label.cget("text") == "1×"
+
+        window.zoom_in()
+        window._tick()
+        assert hub.zoom == 1.25
+        assert window.zoom_label.cget("text") == "1.25×"
+
+        window.zoom_in()
+        window._tick()
+        assert hub.zoom == 1.5
+        assert window.tiles[camera.slot].zoom == 1.5
+
+        window.zoom_out()
+        window.zoom_out()
+        window._tick()
+        assert hub.zoom == 1.0
+
+        hub.set_zoom(2.0)
+        window.reset_zoom()
+        assert hub.zoom == 1.0
+    finally:
+        window.root.destroy()
+
+
 def test_tile_shows_placeholder_when_empty(tk_root_available):
     hub = Hub(pin="654321")
     window = MasterWindow(hub, StubServer(hub), StubVcam())

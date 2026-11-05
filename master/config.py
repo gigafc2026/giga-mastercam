@@ -27,6 +27,11 @@ DEFAULT_OUT_WIDTH = 1280
 DEFAULT_OUT_HEIGHT = 720
 DEFAULT_OUT_FPS = 30
 
+# Zoom digital (crop tengah) untuk gambar yang dikirim ke virtual camera.
+MIN_ZOOM = 1.0
+MAX_ZOOM = 5.0
+ZOOM_STEP = 0.25
+
 # Batas frame yang diterima dari satu HP.
 MAX_FRAME_BYTES = 8 * 1024 * 1024
 MAX_FRAME_RATE = 60

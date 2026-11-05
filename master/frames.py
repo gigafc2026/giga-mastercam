@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import io
 
+from .config import MAX_ZOOM, MIN_ZOOM
+
 SOF_MARKERS = {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF}
 
 
@@ -30,13 +32,38 @@ def jpeg_size(data: bytes) -> tuple[int, int]:
     return 0, 0
 
 
-def decode_rgb(jpeg: bytes, width: int, height: int, mirror: bool = False):
+def clamp_zoom(value) -> float:
+    """Batasi faktor zoom ke rentang yang didukung (1×–5×)."""
+    try:
+        zoom = float(value)
+    except (TypeError, ValueError):
+        return MIN_ZOOM
+    if zoom != zoom:  # NaN
+        return MIN_ZOOM
+    return max(MIN_ZOOM, min(MAX_ZOOM, zoom))
+
+
+def zoom_crop(image, zoom: float = 1.0):
+    """Crop bagian tengah supaya gambar tampak diperbesar ``zoom`` kali."""
+    factor = clamp_zoom(zoom)
+    if factor <= MIN_ZOOM:
+        return image
+    width, height = image.size
+    crop_w = max(1, int(round(width / factor)))
+    crop_h = max(1, int(round(height / factor)))
+    left = (width - crop_w) // 2
+    top = (height - crop_h) // 2
+    return image.crop((left, top, left + crop_w, top + crop_h))
+
+
+def decode_rgb(jpeg: bytes, width: int, height: int, mirror: bool = False,
+               zoom: float = 1.0):
     """Decode JPEG lalu letterbox ke (width, height) RGB uint8 numpy array."""
     import numpy as np
     from PIL import Image, ImageOps
 
     with Image.open(io.BytesIO(jpeg)) as image:
-        image = image.convert("RGB")
+        image = zoom_crop(image.convert("RGB"), zoom)
         if mirror:
             image = ImageOps.mirror(image)
         fitted = ImageOps.pad(
@@ -92,16 +119,21 @@ def _limited_tables():
     return _LIMITED_Y, _LIMITED_C
 
 
-def nv12_from_jpeg(jpeg: bytes, width: int, height: int, mirror: bool = False) -> bytes:
+def nv12_from_jpeg(jpeg: bytes, width: int, height: int, mirror: bool = False,
+                   zoom: float = 1.0) -> bytes:
     """JPEG -> NV12 siap dikirim ke virtual camera (jalur cepat).
 
     Konversi warna dilakukan PIL di level C; numpy hanya dipakai untuk
     subsampling chroma 4:2:0, sehingga 720p masih nyaman di 30 fps.
+    ``zoom`` memotong bagian tengah gambar sebelum diperbesar, jadi hasilnya
+    tetap penuh tanpa letterbox.
     """
     import numpy as np
     from PIL import Image, ImageOps
 
     with Image.open(io.BytesIO(jpeg)) as image:
+        if clamp_zoom(zoom) > MIN_ZOOM:
+            image = zoom_crop(image.convert("RGB"), zoom)
         if mirror:
             image = ImageOps.mirror(image)
         if image.size != (width, height):

@@ -167,6 +167,7 @@ class StubHub:
     def __init__(self, jpeg: bytes) -> None:
         self.jpeg = jpeg
         self.mirror = False
+        self.zoom = 1.0
         self.messages: list[str] = []
 
     def active_frame(self):

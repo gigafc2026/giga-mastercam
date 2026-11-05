@@ -73,6 +73,11 @@ Klik tile (atau tombol `1`–`8`) untuk memilih kamera mana yang dikirim ke virt
 Tombol **Cermin** membalik gambar (berguna untuk kamera depan), **PIN baru** mencabut
 semua token lama.
 
+
+Tombol **Zoom −** / **Zoom +** (atau tombol `+` / `-`, dan `0` untuk kembali ke 1×)
+memperbesar gambar sampai 5× dengan memotong bagian tengah. Hasil zoom terlihat di
+tile dan ikut terkirim ke virtual camera, jadi yang Anda lihat sama dengan yang
+diterima Zoom/Teams.
 ## Virtual camera (wajib dibaca)
 
 Windows **tidak** punya API user-mode untuk membuat perangkat kamera: setiap virtual
